@@ -83,9 +83,12 @@ never shows the command.
 
 Rules live in a local, public rule registry under `space_scout.knowledge`. A rule matches
 normalized path components and platform, then returns data only; it never executes shell
-text. Platform adapters implement a small typed interface for discovery, preview, and
-execution. Adapters are optional and must report `adapter_missing` when their executable
-is missing. This keeps the core scanner cross-platform and offline.
+text. Component patterns match a path suffix, and `*` stands for exactly one component so
+layouts with an account or instance id (`xwechat_files/<account>/msg/video`) stay
+addressable without wildcarding the whole path. Platform adapters implement a small typed
+interface for discovery, preview, and execution. Adapters are optional and must report
+`adapter_missing` when their executable is missing. This keeps the core scanner
+cross-platform and offline.
 
 The knowledge layer plugs into existing integration points:
 

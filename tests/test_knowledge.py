@@ -195,6 +195,67 @@ def test_credentials_are_protected(tmp_path: Path) -> None:
     assert advice.method == "Manual review"
 
 
+def test_macos_app_container_media_is_review_and_account_folder_is_protected(
+    tmp_path: Path,
+) -> None:
+    policy = _policy(tmp_path)
+    root = (
+        tmp_path
+        / "Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files"
+    )
+    media = root / "wxid_1" / "msg" / "video"
+
+    media_advice = build_advice(
+        _entry(media, "video"), _decision(), policy,
+        platform="darwin", classification="media",
+    )
+    assert media_advice.category == "application-data"
+    assert media_advice.risk == "review"
+    assert media_advice.method == "WeChat storage manager"
+
+    root_advice = build_advice(
+        _entry(root, "xwechat_files"), _decision(), policy,
+        platform="darwin", classification="directory",
+    )
+    assert root_advice.risk == "protected"
+    assert root_advice.method == "Manual review"
+    assert "message database" in root_advice.reason
+
+    database_advice = build_advice(
+        _entry(root / "wxid_1" / "db_storage", "db_storage"), _decision(), policy,
+        platform="darwin", classification="directory",
+    )
+    assert database_advice.risk == "protected"
+    assert database_advice.method == "Manual review"
+
+
+def test_docker_desktop_vm_and_pnpm_store_rules(tmp_path: Path) -> None:
+    policy = _policy(tmp_path)
+    vms = tmp_path / "Library/Containers/com.docker.docker/Data/vms"
+    docker_advice = build_advice(
+        _entry(vms, "vms"), _decision(), policy,
+        platform="darwin", classification="directory",
+    )
+    assert docker_advice.category == "application-data"
+    assert docker_advice.risk == "review"
+    assert docker_advice.method == "docker system prune"
+
+    other_platform = build_advice(
+        _entry(vms, "vms"), _decision(), policy,
+        platform="linux", classification="directory",
+    )
+    assert other_platform.assessment_status == "rule_missing"
+
+    store = tmp_path / "Library/pnpm"
+    store_advice = build_advice(
+        _entry(store, "pnpm"), _decision(), policy,
+        platform="darwin", classification="directory",
+    )
+    assert store_advice.category == "cache"
+    assert store_advice.risk == "review"
+    assert store_advice.method == "pnpm store prune"
+
+
 def test_parent_subtree_rule_blocks_bulk(tmp_path: Path) -> None:
     child = _entry(tmp_path / ".cargo" / "credentials.toml", "credentials.toml", kind="file")
     parent = _entry(tmp_path / ".cargo", ".cargo", children=(child,))

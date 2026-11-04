@@ -472,6 +472,63 @@ RULES: tuple[KnowledgeRule, ...] = (
         impact="JetBrains local history may hold user-recoverable edits; excluded pending verification.",
         reason="excluded pending verification; LocalHistory may hold user data",
     ),
+    KnowledgeRule(
+        id="docker-desktop-vm", tool=None, platforms=frozenset({"darwin"}),
+        components=(
+            ("library", "containers", "com.docker.docker", "data", "vms"),
+            ("library", "group containers", "group.com.docker"),
+        ),
+        category="application-data", base_risk="review", method_kind="native",
+        method="docker system prune", reclaimable=True,
+        impact="Unused images, containers, and build cache held by the Docker daemon; "
+               "images must be pulled again. The disk image may not shrink immediately.",
+        reason="Docker Desktop VM data; reclaim through docker prune so the daemon stays consistent",
+    ),
+    KnowledgeRule(
+        id="wechat-account-data", tool=None, platforms=frozenset({"darwin"}),
+        components=(
+            ("library", "containers", "com.tencent.xinwechat", "data", "documents",
+             "xwechat_files"),
+            ("library", "containers", "com.tencent.xinwechat", "data", "documents",
+             "xwechat_files", "*", "db_storage"),
+        ),
+        category="application-data", base_risk="protected", method_kind="manual",
+        method=_MANUAL, reclaimable=False,
+        impact="Chat account storage includes the message database, contacts, and "
+               "session state; deleting it loses history.",
+        reason="chat account storage holds the message database; protected",
+    ),
+    KnowledgeRule(
+        id="wechat-media", tool=None, platforms=frozenset({"darwin"}),
+        components=(
+            ("library", "containers", "com.tencent.xinwechat", "data", "documents",
+             "xwechat_files", "*", "msg"),
+            ("library", "containers", "com.tencent.xinwechat", "data", "documents",
+             "xwechat_files", "*", "msg", "attach"),
+            ("library", "containers", "com.tencent.xinwechat", "data", "documents",
+             "xwechat_files", "*", "msg", "video"),
+            ("library", "containers", "com.tencent.xinwechat", "data", "documents",
+             "xwechat_files", "*", "msg", "file"),
+        ),
+        category="application-data", base_risk="review", method_kind="manual",
+        method="WeChat storage manager", reclaimable=True,
+        impact="Chat images, videos, and attachments; old conversations lose previews "
+               "and downloads.",
+        reason="chat media is user content; review and clear it through the app",
+    ),
+    KnowledgeRule(
+        id="pnpm-store", tool=None, platforms=_PLATFORMS,
+        components=(
+            ("library", "pnpm"),
+            ("local", "share", "pnpm", "store"),
+            (".pnpm-store",),
+        ),
+        category="cache", base_risk="review", method_kind="native",
+        method="pnpm store prune", reclaimable=True,
+        impact="Removes packages no project references; linked projects keep working.",
+        reason="pnpm content-addressable store; entries are hard-linked into projects, "
+               "so deleting a project's node_modules alone frees little",
+    ),
     # --- label rules: classify fallbacks, after every component rule ---------
     KnowledgeRule(
         id="label-system-protected", tool=None, platforms=_PLATFORMS,
@@ -541,7 +598,11 @@ def _casefold_parts(path: Path | PureWindowsPath) -> tuple[str, ...]:
 
 
 def _suffix_match(parts: tuple[str, ...], pattern: tuple[str, ...]) -> bool:
-    return bool(pattern) and len(pattern) <= len(parts) and parts[-len(pattern):] == pattern
+    """Match a suffix, allowing ``*`` to stand for exactly one path component."""
+    if not pattern or len(pattern) > len(parts):
+        return False
+    tail = parts[-len(pattern):]
+    return all(expected == "*" or expected == actual for expected, actual in zip(pattern, tail))
 
 
 def _matches(rule: KnowledgeRule, parts: tuple[str, ...], platform: str, classification: str) -> bool:
