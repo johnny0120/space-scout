@@ -586,7 +586,9 @@ class BrowseApp(App[int]):
             f"Items: {len(plan.items)}\n"
             f"Estimated reclaimable: {format_size(plan.estimated_bytes)} (On disk; logical fallback)\n\n"
             f"{listed}\n\n"
-            "No files have been changed. Type trash to move this exact plan to system trash:"
+            "No files have been changed. Moving them to Trash does not free space "
+            "until the Trash is emptied.\n"
+            "Type trash to move this exact plan to system trash:"
         )
 
         def confirm(answer: str | None) -> None:

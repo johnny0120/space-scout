@@ -152,6 +152,9 @@ def _plan_command(args: argparse.Namespace) -> int:
         state = "met" if plan.complete else "not met"
         print(f"Estimated reclaimable: {format_size(plan.estimated_bytes)}")
         print(f"Target: {target} ({state})")
+        print(
+            "Note: moving items to Trash does not free space until the Trash is emptied."
+        )
         for warning in report_warnings(snapshot, rows):
             print(f"WARNING {_escape(warning.code)}: {_escape(str(warning.path))}: {_escape(warning.message)}")
     return 2 if report_warnings(snapshot, rows) else 0

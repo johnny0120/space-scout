@@ -154,8 +154,8 @@ def test_trash_prints_session_summary(tmp_path, monkeypatch, capsys, isolated_cl
     monkeypatch.setattr("space_scout.cli.trash_many", fake_trash_many)
     assert main(["trash", str(target), "--yes"]) == 0
     output = capsys.readouterr().out
-    assert "moved 5" in output
-    assert "freed 4096" in output
+    assert "moved 5.0 B" in output
+    assert "freed 4.0 KiB" in output
 
 
 def test_scan_json_includes_advice(tmp_path, capsys, isolated_cli):

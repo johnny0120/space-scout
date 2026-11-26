@@ -11,6 +11,8 @@ from pathlib import Path
 
 from send2trash import send2trash
 
+from .presentation import format_size
+
 
 @dataclass(frozen=True, slots=True)
 class TrashResult:
@@ -19,6 +21,28 @@ class TrashResult:
     message: str
     moved_bytes: int | None = None
     freed_bytes: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TrashSummary:
+    """What a trash operation moved, what it freed, and what is still pending.
+
+    Moving a path into the system trash changes where the data lives; it does
+    not necessarily return space to the volume. On macOS and most desktop
+    Linux setups the blocks stay allocated until the trash is emptied, so the
+    free-space delta immediately after the move is the honest number.
+    """
+
+    moved_bytes: int
+    freed_bytes: int
+    moved_paths: int
+    failed_paths: int
+    measurable: bool
+
+    @property
+    def pending_bytes(self) -> int:
+        """Bytes still held by the trash, assuming a same-volume move."""
+        return max(0, self.moved_bytes - self.freed_bytes)
 
 
 def trash_root(path: Path) -> Path | None:
@@ -117,8 +141,42 @@ def trash_many(paths: Sequence[Path], *, sizes: Mapping[Path, int] | None = None
     return tuple(trash_one(path, moved_bytes=sizes.get(path)) for path in paths)
 
 
+def summarize_results(results: Sequence[TrashResult]) -> TrashSummary:
+    """Reduce per-path results to moved, freed, and pending totals."""
+    successful = [result for result in results if result.success]
+    moved = sum(result.moved_bytes or 0 for result in successful)
+    measurable = bool(successful) and all(result.freed_bytes is not None for result in successful)
+    freed = sum(result.freed_bytes or 0 for result in successful)
+    return TrashSummary(
+        moved_bytes=moved,
+        freed_bytes=freed,
+        moved_paths=len(successful),
+        failed_paths=len(results) - len(successful),
+        measurable=measurable,
+    )
+
+
 def summarize(results: Sequence[TrashResult]) -> str:
-    """Summarize moved and freed bytes across *results*."""
-    moved = sum(result.moved_bytes or 0 for result in results if result.success)
-    freed = sum(result.freed_bytes or 0 for result in results if result.success)
-    return f"moved {moved}; freed {freed} (Trash not emptied / unavailable)"
+    """Describe a trash operation without implying that space was reclaimed.
+
+    The free-space delta is reported next to the moved size so a move that
+    only emptied the original path is visibly distinguishable from one that
+    actually returned blocks to the volume.
+    """
+    summary = summarize_results(results)
+    if not summary.moved_paths and not summary.failed_paths:
+        return "nothing to move"
+    if not summary.moved_paths:
+        return f"nothing moved · {summary.failed_paths} path(s) failed"
+    parts = [f"moved {format_size(summary.moved_bytes)} to Trash"]
+    if summary.measurable:
+        parts.append(f"freed {format_size(summary.freed_bytes)}")
+        if summary.pending_bytes:
+            parts.append(
+                f"{format_size(summary.pending_bytes)} pending until the Trash is emptied"
+            )
+    else:
+        parts.append("free-space change unknown; empty the Trash to reclaim")
+    if summary.failed_paths:
+        parts.append(f"{summary.failed_paths} path(s) failed")
+    return " · ".join(parts)

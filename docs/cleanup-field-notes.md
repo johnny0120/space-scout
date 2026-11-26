@@ -30,15 +30,20 @@ Possible future work: record `(device, inode)` during a scan, attribute a shared
 the first path visited, and surface the sharing instead of silently reporting zero for
 later rows.
 
-## Free space reporting lags after a large deletion
+## Removal from a path is not reclamation
 
-On APFS, truncating a file and pruning a container runtime update free space almost
-immediately, while removing a large directory tree can take seconds to minutes before
-`df` reflects it. A verification step that diffs free space right after a deletion can
-therefore report zero bytes recovered for a deletion that did work.
+Moving a file into the system trash changes where it lives; it does not return its blocks
+to the volume. A cleanup that reports "moved 12 GB" next to "freed 0 B" has done real
+work, but the space stays allocated until the trash is emptied.
 
-Measure again after the filesystem settles, and treat a delayed delta as unknown rather
-than as failure.
+The same shape appears when a shell or an agent is configured so that `rm` moves items to
+the trash instead of unlinking them: the path disappears and a recursive size drops,
+while free space does not move. Treat that gap as pending trash first, and only look for
+filesystem lag or shared extents after the trash has been emptied and the volume has
+been re-measured.
+
+Report the free-space delta next to the moved size, and never present "moved" as if it
+were "reclaimed".
 
 ## Unlinked files that are still open
 
@@ -101,3 +106,5 @@ problem, not a cleanup target.
 4. Label each large path as user content, tool-owned cache, or database.
 5. Confirm that no process still holds a deleted file (`lsof +L1`) before concluding
    that space is lost.
+6. Compare the free-space delta with the moved size; a same-volume trash move shows zero
+   until the trash is emptied.

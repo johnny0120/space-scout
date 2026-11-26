@@ -3,7 +3,14 @@ import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
-from space_scout.trash import TrashResult, free_bytes, summarize, trash_many, trash_one
+from space_scout.trash import (
+    TrashResult,
+    free_bytes,
+    summarize,
+    summarize_results,
+    trash_many,
+    trash_one,
+)
 
 
 def test_trash_reports_each_item(monkeypatch, tmp_path: Path):
@@ -179,6 +186,36 @@ def test_summarize_reports_moved_and_freed():
         TrashResult(Path("/c"), False, "denied"),
     )
     summary = summarize(results)
-    assert "moved 150" in summary
-    assert "freed 25" in summary
-    assert "Trash not emptied" in summary
+    assert "moved 150.0 B to Trash" in summary
+    assert "freed 25.0 B" in summary
+    assert "125.0 B pending until the Trash is emptied" in summary
+    assert "1 path(s) failed" in summary
+
+def test_summarize_results_models_pending_trash(tmp_path: Path):
+    results = (
+        TrashResult(
+            tmp_path / "cache",
+            True,
+            "moved to trash",
+            moved_bytes=4096,
+            freed_bytes=0,
+        ),
+    )
+    summary = summarize_results(results)
+    assert summary.moved_bytes == 4096
+    assert summary.freed_bytes == 0
+    assert summary.pending_bytes == 4096
+    assert summary.moved_paths == 1
+    assert summary.failed_paths == 0
+    assert summary.measurable
+
+
+def test_summarize_reports_unknown_free_space(tmp_path: Path):
+    results = (TrashResult(tmp_path / "cache", True, "moved to trash", moved_bytes=2048),)
+    rendered = summarize(results)
+    assert "free-space change unknown" in rendered
+    assert "pending" not in rendered
+
+
+def test_summarize_with_no_results_is_neutral():
+    assert summarize(()) == "nothing to move"
